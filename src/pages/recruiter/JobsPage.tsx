@@ -1,0 +1,32 @@
+import { useMemo, useState } from 'react'
+import { BriefcaseBusiness, Building2, MapPin, Pencil, Plus, Search, Trash2, Users } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { toast } from 'sonner'
+import { useRecruiter } from '../../context/RecruiterContext'
+import { JobForm } from './JobFormPage'
+import type { JobStatus, RecruiterJob } from '../../types/recruiter'
+
+const statusTone: Record<JobStatus, string> = { Active: 'bg-emerald-50 text-emerald-700', Paused: 'bg-amber-50 text-amber-700', Closed: 'bg-slate-100 text-slate-600' }
+
+export default function JobsPage() {
+  const { jobs, updateJob, updateJobStatus, deleteJob } = useRecruiter()
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'All' | JobStatus>('All')
+  const [editing, setEditing] = useState<RecruiterJob | null>(null)
+  const visible = useMemo(() => jobs.filter((job) => (statusFilter === 'All' || job.status === statusFilter) && `${job.title} ${job.company} ${job.location}`.toLowerCase().includes(search.toLowerCase())).sort((a, b) => b.postedAt.localeCompare(a.postedAt)), [jobs, statusFilter, search])
+  const remove = (job: RecruiterJob) => {
+    if (window.confirm(`Delete “${job.title}” at ${job.company}?`)) { deleteJob(job.id); toast.success('Job removed') }
+  }
+  const saveEdit = (input: Omit<RecruiterJob, 'id' | 'postedAt' | 'status' | 'applicants'>) => {
+    if (!editing) return
+    updateJob({ ...editing, ...input })
+    setEditing(null)
+    toast.success('Job details updated')
+  }
+  return <div className="space-y-6">
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-sm text-muted">Manage your openings and candidate pipeline.</p><p className="mt-2 text-xs text-slate-500">{jobs.filter((job) => job.status === 'Active').length} active roles · {jobs.reduce((sum, job) => sum + job.applicants, 0)} applicants</p></div><Link to="/recruiter/jobs/new" className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-strong"><Plus size={17} /> Post a job</Link></div>
+    <section className="overflow-hidden rounded-2xl border border-line bg-white shadow-card"><div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center sm:justify-between"><div className="relative w-full sm:max-w-xs"><Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search jobs" placeholder="Search jobs..." className="w-full rounded-xl border border-line py-2.5 pl-10 pr-3 text-sm outline-none focus:border-brand" /></div><div className="flex flex-wrap gap-2">{(['All', 'Active', 'Paused', 'Closed'] as const).map((item) => <button key={item} onClick={() => setStatusFilter(item)} className={`rounded-lg px-3 py-2 text-xs font-semibold ${statusFilter === item ? 'bg-brand-soft text-brand' : 'bg-surface text-muted hover:text-ink'}`}>{item}</button>)}</div></div>
+      <div className="divide-y divide-line">{visible.map((job) => <article key={job.id} className="flex flex-col gap-4 px-5 py-5 transition hover:bg-surface/40 lg:flex-row lg:items-center lg:justify-between"><div className="flex min-w-0 items-start gap-3"><span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><BriefcaseBusiness size={19} /></span><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">{job.title}</h3><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${statusTone[job.status]}`}>{job.status}</span></div><p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted"><span className="inline-flex items-center gap-1"><Building2 size={12} />{job.company}</span><span className="inline-flex items-center gap-1"><MapPin size={12} />{job.location}</span></p><div className="mt-2 flex flex-wrap gap-1.5">{job.requiredSkills.slice(0, 5).map((skill) => <span key={skill} className="rounded-md bg-surface px-2 py-1 text-[10px] text-slate-600">{skill}</span>)}</div></div></div><div className="flex flex-wrap items-center justify-between gap-3 lg:justify-end"><div className="flex items-center gap-1.5 text-xs text-muted"><Users size={14} /><strong className="text-ink">{job.applicants}</strong> applicants</div><div className="text-[11px] text-muted">Posted {new Date(`${job.postedAt}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</div><label className="sr-only" htmlFor={`job-status-${job.id}`}>Status for {job.title}</label><select id={`job-status-${job.id}`} value={job.status} onChange={(event) => { updateJobStatus(job.id, event.target.value as JobStatus); toast.success('Job status updated') }} className="rounded-lg border border-line bg-white px-2 py-2 text-xs font-medium outline-none focus:border-brand"><option>Active</option><option>Paused</option><option>Closed</option></select><button onClick={() => setEditing(job)} aria-label={`Edit ${job.title}`} className="rounded-lg p-2 text-muted hover:bg-brand-soft hover:text-brand"><Pencil size={15} /></button><button onClick={() => remove(job)} aria-label={`Delete ${job.title}`} className="rounded-lg p-2 text-muted hover:bg-rose-50 hover:text-rose-600"><Trash2 size={15} /></button></div></article>)}{!visible.length ? <p className="px-6 py-14 text-center text-sm text-muted">No jobs match these filters.</p> : null}</div><div className="border-t border-line px-5 py-3 text-xs text-muted">Showing {visible.length} of {jobs.length} jobs</div></section>
+    {editing ? <div className="fixed inset-0 z-[70] grid place-items-center overflow-y-auto bg-slate-950/40 p-4"><section role="dialog" aria-modal="true" aria-labelledby="edit-job-title" className="my-6 max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-7"><div className="mb-5 flex items-start justify-between"><div><h2 id="edit-job-title" className="text-xl font-semibold">Edit job opening</h2><p className="mt-1 text-sm text-muted">Update the details candidates will see.</p></div><button onClick={() => setEditing(null)} className="rounded-lg px-2 py-1 text-muted hover:bg-surface">Close</button></div><JobForm initial={editing} onSubmit={saveEdit} onCancel={() => setEditing(null)} submitLabel="Save changes" /></section></div> : null}
+  </div>
+}
